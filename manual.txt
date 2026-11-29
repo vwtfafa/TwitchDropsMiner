@@ -1,6 +1,10 @@
-###################################
-# Twitch Drops Miner (by DevilXD) #
-###################################
+#####################################
+# Twitch Drops Miner (vwtfafa fork) #
+
+Community-maintained fork by @vwtfafa, based on the original project by
+DevilXD: https://github.com/DevilXD/TwitchDropsMiner
+Fork repository: https://github.com/vwtfafa/TwitchDropsMiner
+#####################################
 
 Available command line arguments:
 
