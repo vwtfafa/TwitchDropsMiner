@@ -290,7 +290,6 @@ jobs:
       - windows
       - linux-pyinstaller
       - linux-appimage
-      - macos
     runs-on: ubuntu-latest
     permissions:
       contents: write
