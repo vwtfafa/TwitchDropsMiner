@@ -169,6 +169,16 @@ def apply_windows_update(
     payload = extract_dir / "Twitch Drops Miner"
     if not payload.is_dir():
         payload = extract_dir
+    windows_executables = [
+        path
+        for path in payload.iterdir()
+        if path.is_file() and path.suffix.lower() == ".exe"
+    ]
+    if len(windows_executables) != 1:
+        raise RuntimeError(
+            f"Expected one Windows executable in update archive, found {len(windows_executables)}"
+        )
+    new_exe_name = windows_executables[0].name
 
     install_dir = SELF_PATH.parent
     bat_path = install_dir / "_apply_update.bat"
@@ -208,6 +218,14 @@ goto launch
 
 :copy_ok
 >> "{log_path}" echo copy OK
+if /I not "{new_exe_name}"=="{exe_name}" (
+  copy /y "{install_dir}\\{new_exe_name}" "{exe_path}" >> "{log_path}" 2>&1
+  if errorlevel 1 (
+    >> "{log_path}" echo executable rename failed
+    goto launch
+  )
+  del /f /q "{install_dir}\\{new_exe_name}" >nul 2>&1
+)
 > "{marker}" echo {sha_safe}
 rmdir /s /q "{extract_dir}" >> "{log_path}" 2>&1
 del /f /q "{zip_path}" >nul 2>&1

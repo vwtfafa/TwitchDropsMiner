@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+from zipfile import ZipFile
+
+import updater
 from updater import UpdateInfo, format_release_notes, local_commit_sha
 from twitch import Twitch
 
@@ -50,3 +54,36 @@ def test_update_info_same_short_sha_is_not_newer(monkeypatch) -> None:
 def test_local_commit_sha_parses_dev_version(monkeypatch) -> None:
     monkeypatch.setattr("updater.__version__", "16.dev.deadbeef")
     assert local_commit_sha() == "deadbeef"
+
+
+def test_apply_update_preserves_installed_exe_path_when_name_changes(
+    monkeypatch, tmp_path: Path
+) -> None:
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    old_exe = install_dir / "Twitch Drops Miner (by DevilXD).exe"
+    old_exe.write_bytes(b"old")
+    zip_path = tmp_path / "_update_download.zip"
+    with ZipFile(zip_path, "w") as archive:
+        archive.writestr(
+            "Twitch Drops Miner/Twitch Drops Miner (vwtfafa fork).exe",
+            b"new",
+        )
+
+    monkeypatch.setattr(updater, "IS_PACKAGED", True)
+    monkeypatch.setattr(updater, "IS_APPIMAGE", False)
+    monkeypatch.setattr(updater.sys, "platform", "win32")
+    monkeypatch.setattr(updater, "WORKING_DIR", install_dir)
+    monkeypatch.setattr(updater, "SELF_PATH", old_exe)
+    monkeypatch.setattr(updater, "UPDATE_SUCCESS_PATH", install_dir / ".update_success")
+    monkeypatch.setattr(updater, "UPDATE_NOTES_PATH", install_dir / ".update_notes")
+    monkeypatch.setattr(updater, "UPDATE_LOG_PATH", install_dir / "_update_apply.log")
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda *args, **kwargs: None)
+
+    updater.apply_windows_update(zip_path, remote_sha="abcdef1234567890")
+
+    script = (install_dir / "_apply_update.bat").read_text(encoding="utf-8")
+    new_exe = install_dir / "_update_extract" / "Twitch Drops Miner" / "Twitch Drops Miner (vwtfafa fork).exe"
+    assert new_exe.is_file()
+    assert f'copy /y "{install_dir}\\{new_exe.name}" "{old_exe}"' in script
+    assert f'start "" "{old_exe}"' in script
