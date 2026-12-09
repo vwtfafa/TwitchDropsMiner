@@ -1103,16 +1103,12 @@ class Twitch:
                 # be cleaned up. The flag is cleared after cleanup runs.
                 self.change_state(State.GAMES_UPDATE)
             elif self.state is State.GAMES_UPDATE:
-                # claim drops from expired and active campaigns
-                claimed_drops: list[TimedDrop] = []
+                # Silently claim previously claimable drops from expired and active campaigns.
                 for campaign in self.inventory:
                     if not campaign.upcoming:
                         for drop in campaign.drops:
                             if drop.can_claim:
-                                if await drop.claim(notify_user=False):
-                                    claimed_drops.append(drop)
-                if claimed_drops:
-                    claimed_drops[-1].notify_claim()
+                                await drop.claim(notify_user=False)
                 # figure out which games we want
                 self.wanted_games.clear()
                 exclude = self.settings.exclude

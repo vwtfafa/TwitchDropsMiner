@@ -307,13 +307,14 @@ def test_claimed_drop_is_not_notified_or_claimed_again() -> None:
         assert await drop.claim() is True
 
         assert twitch.gql_calls and len(twitch.gql_calls) == 1
+        assert len(twitch.prints) == 1
         assert len(twitch.gui.tray.notifications) == 1
         assert twitch.gui.claim_sounds == 1
 
     asyncio.run(scenario())
 
 
-def test_batch_claims_can_emit_a_single_notification() -> None:
+def test_batch_claims_do_not_announce_previously_claimable_drops() -> None:
     async def scenario() -> None:
         twitch = FakeTwitch()
         campaign = make_campaign(twitch, drops=3)
@@ -328,12 +329,6 @@ def test_batch_claims_can_emit_a_single_notification() -> None:
         assert twitch.prints == []
         assert twitch.gui.tray.notifications == []
         assert twitch.gui.claim_sounds == 0
-
-        assert drops[-1] is not None
-        drops[-1].notify_claim()
-        assert len(twitch.prints) == 1
-        assert len(twitch.gui.tray.notifications) == 1
-        assert twitch.gui.claim_sounds == 1
 
     asyncio.run(scenario())
 
