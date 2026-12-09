@@ -229,7 +229,16 @@ class BaseDrop:
     def rewards_text(self, delim: str = ", ") -> str:
         return delim.join(benefit.name for benefit in self.benefits)
 
-    async def claim(self) -> bool:
+    def notify_claim(self) -> None:
+        claim_text = (
+            f"{self.campaign.game.name}\n"
+            f"{self.rewards_text()} "
+            f"({self.campaign.claimed_drops}/{self.campaign.total_drops})"
+        )
+        self._twitch.gui.tray.notify(claim_text, _("gui", "tray", "notification_title"))
+        self._twitch.gui.play_claim_sound()
+
+    async def claim(self, *, notify_user: bool = True) -> bool:
         if self.is_claimed:
             return True
         if self._claim_in_progress:
@@ -252,8 +261,8 @@ class BaseDrop:
             self._twitch.print(
                 _("status", "claimed_drop").format(drop=claim_text.replace('\n', ' '))
             )
-            self._twitch.gui.tray.notify(claim_text, _("gui", "tray", "notification_title"))
-            self._twitch.gui.play_claim_sound()
+            if notify_user:
+                self.notify_claim()
         else:
             logger.error(f"Drop claim has potentially failed! Drop ID: {self.id}")
         return result
@@ -450,8 +459,8 @@ class TimedDrop(BaseDrop):
                 return True
         return False
 
-    async def claim(self) -> bool:
-        result = await super().claim()
+    async def claim(self, *, notify_user: bool = True) -> bool:
+        result = await super().claim(notify_user=notify_user)
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0

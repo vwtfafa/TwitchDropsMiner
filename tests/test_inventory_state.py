@@ -313,6 +313,29 @@ def test_claimed_drop_is_not_notified_or_claimed_again() -> None:
     asyncio.run(scenario())
 
 
+def test_batch_claims_can_emit_a_single_notification() -> None:
+    async def scenario() -> None:
+        twitch = FakeTwitch()
+        campaign = make_campaign(twitch, drops=3)
+        drops = [campaign.get_drop(f"drop-{index}") for index in range(3)]
+        assert all(drop is not None for drop in drops)
+
+        for drop in drops:
+            assert drop is not None
+            drop.claim_id = f"user#campaign-1#{drop.id}"
+            assert await drop.claim(notify_user=False) is True
+
+        assert twitch.gui.tray.notifications == []
+        assert twitch.gui.claim_sounds == 0
+
+        assert drops[-1] is not None
+        drops[-1].notify_claim()
+        assert len(twitch.gui.tray.notifications) == 1
+        assert twitch.gui.claim_sounds == 1
+
+    asyncio.run(scenario())
+
+
 def test_campaigns_are_eligible_without_account_link() -> None:
     linked = make_campaign(FakeTwitch(), linked=True)
     unlinked = make_campaign(FakeTwitch(), linked=False)

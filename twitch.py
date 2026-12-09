@@ -1104,11 +1104,15 @@ class Twitch:
                 self.change_state(State.GAMES_UPDATE)
             elif self.state is State.GAMES_UPDATE:
                 # claim drops from expired and active campaigns
+                claimed_drops: list[TimedDrop] = []
                 for campaign in self.inventory:
                     if not campaign.upcoming:
                         for drop in campaign.drops:
                             if drop.can_claim:
-                                await drop.claim()
+                                if await drop.claim(notify_user=False):
+                                    claimed_drops.append(drop)
+                if claimed_drops:
+                    claimed_drops[-1].notify_claim()
                 # figure out which games we want
                 self.wanted_games.clear()
                 exclude = self.settings.exclude
