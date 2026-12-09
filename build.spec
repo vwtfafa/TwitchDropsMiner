@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import sys
-import platform
-import fnmatch
 from pathlib import Path
 from collections import abc
 from traceback import format_exc
@@ -58,8 +56,6 @@ for source_path, dest_path, required in to_add:
     elif required:
         raise FileNotFoundError(str(source_path))
 
-hooksconfig: dict[str, Any] = {}
-binaries: list[tuple[Path, str]] = []
 hiddenimports: list[str] = [
     "PIL._tkinter_finder",
     "setuptools._distutils.log",
@@ -68,52 +64,12 @@ hiddenimports: list[str] = [
     "setuptools._distutils.archive_util",
 ]
 
-if sys.platform == "linux":
-    # Needed files for better system tray support on Linux via pystray (AppIndicator backend).
-    arch: str = platform.machine()
-    candidate_library_paths: list[Path] = [
-        Path(f"/usr/lib/{arch}-linux-gnu"),  # Debian/Ubuntu multiarch
-        Path("/usr/lib64"),  # Fedora/RHEL
-        Path("/usr/lib"),  # Arch and other single-dir distros
-    ]
-    for libraries_path in candidate_library_paths:
-        if (libraries_path / "libayatana-appindicator3.so.1").exists():
-            break
-    datas.append(
-        (libraries_path / "girepository-1.0/AyatanaAppIndicator3-0.1.typelib", "gi_typelibs")
-    )
-    binaries.append((libraries_path / "libayatana-appindicator3.so.1", "."))
-
-    hiddenimports.extend([
-        "gi.repository.Gtk",
-        "gi.repository.GObject",
-    ])
-    hooksconfig = {
-        "gi": {
-            "icons": [],
-            "themes": [],
-            "languages": ["en_US"]
-        }
-    }
-
 a = Analysis(
     ["main.py"],
     datas=datas,
-    binaries=binaries,
-    hooksconfig=hooksconfig,
     hiddenimports=hiddenimports,
 )
 
-# Exclude unneeded Linux libraries (supports globbing)
-excluded_binaries = [
-    "libicudata.so.*",
-    "libicuuc.so.*",
-    "librsvg-*.so.*"
-]
-a.binaries = [
-    b for b in a.binaries
-    if not any(fnmatch.fnmatch(b[0], pattern) for pattern in excluded_binaries)
-]
 if one_dir:
     exe_args: PYZTypeEXE = tuple()
     collect_args: PYZTypeCOLLECT = (a.datas, a.binaries)

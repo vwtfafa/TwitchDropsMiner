@@ -14,7 +14,7 @@ env:
 jobs:
   validate:
     name: Validate
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
 
     steps:
       - name: Checkout code
@@ -27,19 +27,19 @@ jobs:
 
       - name: Validate language files
         run: |
-          failed=()
-          for file in "lang/"*.json; do
-            if err="$(python -m json.tool "${file}" 2>&1 >/dev/null)"; then
-              echo "[OK] ${file}"
-            else
-              echo "[ERROR] ${file} ${err}"
-              failed+=("${file}")
-            fi
-          done
-          if [ "${#failed[@]}" -gt 0 ]; then
-            echo -e "\nFailed to validate the following language file(s): ${failed[@]}"
-            exit 1
-          fi
+          $failed = @()
+          Get-ChildItem lang -Filter *.json | ForEach-Object {
+            try {
+              Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null
+              Write-Host "[OK] $($_.Name)"
+            } catch {
+              Write-Host "[ERROR] $($_.Name): $_"
+              $failed += $_.Name
+            }
+          }
+          if ($failed.Count -gt 0) {
+            throw "Failed to validate language file(s): $($failed -join ', ')"
+          }
 
   tests:
     name: Tests
@@ -134,163 +134,12 @@ jobs:
           name: Twitch.Drops.Miner.Windows
           path: Twitch.Drops.Miner.Windows.zip
 
-  linux-pyinstaller:
-    name: Linux (PyInstaller) (${{matrix.arch}})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{matrix.runner}}
-    needs:
-      - validate
-      - tests
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up variables
-        id: vars
-        run: |
-          echo "sha_short=$(git rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
-
-      - name: Append git revision to project version
-        run: |
-          sed -ri "s/^__version__\s*=\s*\"[^\"]+/\0.${{steps.vars.outputs.sha_short}}/" version.py
-
-      # Ensure Python version
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{env.PYTHON_VERSION}}
-
-      - name: Install system dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y \
-            pkg-config \
-            python3-dev \
-            libcairo2-dev \
-            libgirepository1.0-dev \
-            gir1.2-ayatanaappindicator3-0.1 \
-            libayatana-appindicator3-1 \
-            python3-tk \
-            xvfb
-
-      - name: Install project dependencies
-        run: |
-          python3 -m pip install wheel
-          python3 -m pip install -r requirements.txt
-
-      - name: Install PyInstaller
-        run: |
-          python3 -m pip install pyinstaller
-
-      - name: Create portable executable
-        run: |
-          xvfb-run --auto-servernum pyinstaller build.spec
-
-      - name: Show PyInstaller warnings
-        run: |
-          cat build/build/warn-build.txt || true
-
-      - name: Create release folder
-        run: |
-          folder='Twitch Drops Miner'
-          mkdir "${folder}"
-          cp manual.txt dist/* "${folder}"
-          7z a 'Twitch.Drops.Miner.Linux.PyInstaller-${{matrix.arch}}.zip' "${folder}"
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          if-no-files-found: error
-          name: Twitch.Drops.Miner.Linux.PyInstaller-${{matrix.arch}}
-          path: Twitch.Drops.Miner.Linux.PyInstaller-${{matrix.arch}}.zip
-
-  linux-appimage:
-    name: Linux (AppImage) (${{matrix.arch}})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{matrix.runner}}
-    needs:
-      - validate
-      - tests
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up variables
-        id: vars
-        run: |
-          echo "app_version=$(python3 -c 'from version import __version__ as v; print(v)')" >> "${GITHUB_OUTPUT}"
-          echo "sha_short=$(git rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
-
-      - name: Append git revision to project version
-        run: |
-          sed -ri "s/^__version__\s*=\s*\"[^\"]+/\0.${{steps.vars.outputs.sha_short}}/" version.py
-
-      - name: Install system dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y \
-            pkg-config \
-            python3-dev \
-            libcairo2-dev \
-            libgirepository1.0-dev \
-            gir1.2-ayatanaappindicator3-0.1 \
-            libayatana-appindicator3-1
-
-      - name: Install appimage-builder
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install wheel
-          python3 -m pip install setuptools setuptools_scm
-          # TODO: Switch to a stable release if/when a version newer than 1.1.0 is released.
-          python3 -m pip install git+https://github.com/AppImageCrafters/appimage-builder.git@1a8794d3c89f288fbd82b9accd7c0b74611147d5
-
-      - name: Create AppImage
-        env:
-          ARCH: ${{matrix.arch}}
-          ARCH_APT: ${{matrix.arch == 'x86_64' && 'amd64' || 'arm64'}}
-          APP_VERSION: ${{steps.vars.outputs.app_version}}.${{steps.vars.outputs.sha_short}}
-          PYTHON_VERSION: ${{env.PYTHON_VERSION}}
-        run: |
-          appimage-builder --recipe appimage/AppImageBuilder.yml
-
-      - name: Create release folder
-        run: |
-          folder='Twitch Drops Miner'
-          mkdir "${folder}"
-          cp *.AppImage manual.txt "${folder}"
-          7z a 'Twitch.Drops.Miner.Linux.AppImage-${{matrix.arch}}.zip' "${folder}"
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          if-no-files-found: error
-          name: Twitch.Drops.Miner.Linux.AppImage-${{matrix.arch}}
-          path: Twitch.Drops.Miner.Linux.AppImage-${{matrix.arch}}.zip
-
   update_releases_page:
     name: Upload builds to Releases
     if: github.event_name != 'pull_request'
     needs:
       - windows
-      - linux-pyinstaller
-      - linux-appimage
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     permissions:
       contents: write
 
@@ -298,7 +147,7 @@ jobs:
       - name: Set up variables
         id: vars
         run: |
-          echo "date_now=$(date --rfc-3339=seconds)" >> "${GITHUB_OUTPUT}"
+          Add-Content $env:GITHUB_OUTPUT "date_now=$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
 
       - name: Download build artifacts from previous jobs
         uses: actions/download-artifact@v8
@@ -307,12 +156,15 @@ jobs:
 
       - name: Delete the existing pre-release (if present)
         run: |
-          TAG=dev-build
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
-          else
-            echo "No $TAG release; skipping delete"
-          fi
+          gh release view dev-build --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release delete dev-build --cleanup-tag --yes --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to delete the existing dev-build release."
+            }
+          } else {
+            Write-Host "No dev-build release; skipping delete"
+          }
         env:
           GITHUB_TOKEN: ${{github.token}}
 
