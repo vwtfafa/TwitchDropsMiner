@@ -325,11 +325,13 @@ def test_batch_claims_can_emit_a_single_notification() -> None:
             drop.claim_id = f"user#campaign-1#{drop.id}"
             assert await drop.claim(notify_user=False) is True
 
+        assert twitch.prints == []
         assert twitch.gui.tray.notifications == []
         assert twitch.gui.claim_sounds == 0
 
         assert drops[-1] is not None
         drops[-1].notify_claim()
+        assert len(twitch.prints) == 1
         assert len(twitch.gui.tray.notifications) == 1
         assert twitch.gui.claim_sounds == 1
 

@@ -235,6 +235,10 @@ class BaseDrop:
             f"{self.rewards_text()} "
             f"({self.campaign.claimed_drops}/{self.campaign.total_drops})"
         )
+        # Keep the output window readable by replacing the game/reward newline.
+        self._twitch.print(
+            _("status", "claimed_drop").format(drop=claim_text.replace('\n', ' '))
+        )
         self._twitch.gui.tray.notify(claim_text, _("gui", "tray", "notification_title"))
         self._twitch.gui.play_claim_sound()
 
@@ -251,16 +255,6 @@ class BaseDrop:
             self._claim_in_progress = False
         if result:
             self.is_claimed = result
-            claim_text = (
-                f"{self.campaign.game.name}\n"
-                f"{self.rewards_text()} "
-                f"({self.campaign.claimed_drops}/{self.campaign.total_drops})"
-            )
-            # two different claim texts, becase a new line after the game name
-            # looks ugly in the output window - replace it with a space
-            self._twitch.print(
-                _("status", "claimed_drop").format(drop=claim_text.replace('\n', ' '))
-            )
             if notify_user:
                 self.notify_claim()
         else:
