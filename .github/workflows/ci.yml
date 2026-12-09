@@ -139,7 +139,7 @@ jobs:
     if: github.event_name != 'pull_request'
     needs:
       - windows
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: write
 
@@ -147,7 +147,7 @@ jobs:
       - name: Set up variables
         id: vars
         run: |
-          Add-Content $env:GITHUB_OUTPUT "date_now=$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
+          echo "date_now=$(date --rfc-3339=seconds)" >> "${GITHUB_OUTPUT}"
 
       - name: Download build artifacts from previous jobs
         uses: actions/download-artifact@v8
@@ -156,15 +156,12 @@ jobs:
 
       - name: Delete the existing pre-release (if present)
         run: |
-          gh release view dev-build --repo $env:GITHUB_REPOSITORY 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            gh release delete dev-build --cleanup-tag --yes --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE -ne 0) {
-              throw "Failed to delete the existing dev-build release."
-            }
-          } else {
-            Write-Host "No dev-build release; skipping delete"
-          }
+          TAG=dev-build
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
+          else
+            echo "No $TAG release; skipping delete"
+          fi
         env:
           GITHUB_TOKEN: ${{github.token}}
 
