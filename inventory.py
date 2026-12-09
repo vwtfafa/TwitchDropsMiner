@@ -127,6 +127,7 @@ class BaseDrop:
         self.ends_at: datetime = timestamp(data["endAt"])
         self.claim_id: str | None = None
         self.is_claimed: bool = False
+        self._claim_in_progress: bool = False
         if "self" in data:
             self.claim_id = data["self"]["dropInstanceID"]
             self.is_claimed = data["self"]["isClaimed"]
@@ -229,7 +230,16 @@ class BaseDrop:
         return delim.join(benefit.name for benefit in self.benefits)
 
     async def claim(self) -> bool:
-        result = await self._claim()
+        if self.is_claimed:
+            return True
+        if self._claim_in_progress:
+            return False
+
+        self._claim_in_progress = True
+        try:
+            result = await self._claim()
+        finally:
+            self._claim_in_progress = False
         if result:
             self.is_claimed = result
             claim_text = (

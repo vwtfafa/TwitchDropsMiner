@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -17,14 +18,27 @@ from inventory import (
 class FakeInvGUI:
     def __init__(self) -> None:
         self.updates = []
+        self.notifications = []
+        self.claim_sounds = 0
 
     def update_drop(self, drop) -> None:
         self.updates.append(drop)
+
+    def notify(self, message: str, title: str) -> None:
+        self.notifications.append((message, title))
+
+    def play_claim_sound(self) -> None:
+        self.claim_sounds += 1
 
 
 class FakeGUI:
     def __init__(self) -> None:
         self.inv = FakeInvGUI()
+        self.tray = self.inv
+        self.claim_sounds = 0
+
+    def play_claim_sound(self) -> None:
+        self.claim_sounds += 1
 
 
 class FakeSettings:
@@ -37,6 +51,7 @@ class FakeTwitch:
         self.settings = FakeSettings()
         self.prints = []
         self.changes = []
+        self.gql_calls = []
 
     def print(self, message: str) -> None:
         self.prints.append(message)
@@ -46,6 +61,16 @@ class FakeTwitch:
 
     def request_state(self, state: State, *, reason: str = "") -> None:
         self.changes.append((state, reason))
+
+    async def gql_request(self, query) -> dict:
+        self.gql_calls.append(query)
+        return {
+            "data": {
+                "claimDropRewards": {
+                    "status": "ELIGIBLE_FOR_ALL",
+                }
+            }
+        }
 
 
 def iso(value: datetime) -> str:
@@ -268,6 +293,24 @@ def test_negative_minutes_delta_clamps_to_zero() -> None:
 
     assert drop.real_current_minutes == 0
     assert drop.current_minutes == 0
+
+
+def test_claimed_drop_is_not_notified_or_claimed_again() -> None:
+    async def scenario() -> None:
+        twitch = FakeTwitch()
+        campaign = make_campaign(twitch)
+        drop = campaign.get_drop("drop-0")
+        assert drop is not None
+        drop.claim_id = "user#campaign-1#drop-0"
+
+        assert await drop.claim() is True
+        assert await drop.claim() is True
+
+        assert twitch.gql_calls and len(twitch.gql_calls) == 1
+        assert len(twitch.gui.tray.notifications) == 1
+        assert twitch.gui.claim_sounds == 1
+
+    asyncio.run(scenario())
 
 
 def test_campaigns_are_eligible_without_account_link() -> None:
