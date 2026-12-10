@@ -297,6 +297,39 @@ def campaign_has_open_drop(campaign: DropsCampaign) -> bool:
     return any(drop.can_claim or drop.can_earn() for drop in campaign.drops)
 
 
+class ClaimTracker:
+    """
+    Decides which claims the user should hear about.
+
+    Drops that are already claimable when the miner starts are a backlog: they
+    are claimed silently, so a restart does not flood the user with outdated
+    notifications. Drops that become claimable while the miner is running are
+    announced exactly once, even when a stale inventory makes them appear
+    claimable again after a reload.
+    """
+
+    def __init__(self) -> None:
+        self._handled: set[str] = set()
+        self._backlog_captured: bool = False
+
+    def capture_backlog(self, campaigns: abc.Iterable[DropsCampaign]) -> None:
+        """Remember everything claimable at startup; later calls are no-ops."""
+        if self._backlog_captured:
+            return
+        self._backlog_captured = True
+        self._handled.update(
+            drop.id for campaign in campaigns for drop in campaign.drops if drop.can_claim
+        )
+
+    def should_announce(self, drop: BaseDrop) -> bool:
+        """True when claiming this drop should still notify the user."""
+        return drop.id not in self._handled
+
+    def mark_handled(self, drop: BaseDrop) -> None:
+        """Remember a successful claim, so a re-fetched drop is not announced again."""
+        self._handled.add(drop.id)
+
+
 class TimedDrop(BaseDrop):
     def __init__(
         self, campaign: DropsCampaign, data: JsonType, claimed_benefits: dict[str, datetime]

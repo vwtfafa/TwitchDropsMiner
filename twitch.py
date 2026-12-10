@@ -21,7 +21,7 @@ from translate import _
 from gui import GUIManager
 from channel import Channel
 from websocket import WebsocketPool
-from inventory import DropsCampaign
+from inventory import ClaimTracker, DropsCampaign
 from exceptions import (
     ExitRequest,
     GQLException,
@@ -568,6 +568,7 @@ class Twitch:
         self._pending_reason: str = ""
         self.wanted_games: list[Game] = []
         self.inventory: list[DropsCampaign] = []
+        self._claims = ClaimTracker()
         self._drops: dict[str, TimedDrop] = {}
         self._campaigns: dict[str, DropsCampaign] = {}
         self._unlinked_warn_ids: set[str] = set()
@@ -1103,12 +1104,18 @@ class Twitch:
                 # be cleaned up. The flag is cleared after cleanup runs.
                 self.change_state(State.GAMES_UPDATE)
             elif self.state is State.GAMES_UPDATE:
-                # Silently claim previously claimable drops from expired and active campaigns.
+                # Claim leftovers from expired and active campaigns. Drops that were
+                # already claimable when the miner started are a backlog and get
+                # claimed silently. Anything that became claimable while running is
+                # announced once - the websocket normally does that, but this also
+                # covers missed events and earlier failed claim attempts.
                 for campaign in self.inventory:
                     if not campaign.upcoming:
                         for drop in campaign.drops:
                             if drop.can_claim:
-                                await drop.claim(notify_user=False)
+                                announce = self._claims.should_announce(drop)
+                                if await drop.claim(notify_user=announce):
+                                    self._claims.mark_handled(drop)
                 # figure out which games we want
                 self.wanted_games.clear()
                 exclude = self.settings.exclude
@@ -1809,7 +1816,11 @@ class Twitch:
                 return
             drop.update_claim(message["data"]["drop_instance_id"])
             campaign = drop.campaign
-            await drop.claim()
+            # A stale inventory can make an already announced drop claimable
+            # again after a reload. Re-claim it, but do not notify twice.
+            announce = self._claims.should_announce(drop)
+            if await drop.claim(notify_user=announce):
+                self._claims.mark_handled(drop)
             drop.display()
             # About 4-20s after claiming the drop, next drop can be started
             # by re-sending the watch payload. We can test for it by fetching the current drop
@@ -2186,6 +2197,10 @@ class Twitch:
         campaigns.sort(key=lambda c: c.active, reverse=True)
         campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
         campaigns.sort(key=lambda c: c.eligible, reverse=True)
+        # Everything claimable on the very first inventory is a backlog: the
+        # user already had these rewards before this session, so claim them
+        # quietly. Later reloads only add new drops to the announce path.
+        self._claims.capture_backlog(campaigns)
 
         self._drops.clear()
         self.inventory.clear()

@@ -153,6 +153,10 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
+          # Put the artifact files directly into `artifacts/`; otherwise each
+          # artifact lands in its own subdirectory and the release step would
+          # only see a directory (which cannot be uploaded as an asset).
+          merge-multiple: true
 
       - name: Delete the existing pre-release (if present)
         run: |

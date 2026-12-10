@@ -9,6 +9,7 @@ from constants import MAX_EXTRA_MINUTES, State
 from inventory import (
     CAMPAIGN_IMAGE_SIZE,
     CampaignStatus,
+    ClaimTracker,
     DropStatus,
     DropsCampaign,
     campaign_image_url,
@@ -347,7 +348,7 @@ def test_claimed_drop_is_not_notified_or_claimed_again() -> None:
     asyncio.run(scenario())
 
 
-def test_batch_claims_do_not_announce_previously_claimable_drops() -> None:
+def test_startup_backlog_is_claimed_without_announcements() -> None:
     async def scenario() -> None:
         twitch = FakeTwitch()
         campaign = make_campaign(twitch, drops=3)
@@ -357,11 +358,50 @@ def test_batch_claims_do_not_announce_previously_claimable_drops() -> None:
         for drop in drops:
             assert drop is not None
             drop.claim_id = f"user#campaign-1#{drop.id}"
-            assert await drop.claim(notify_user=False) is True
+
+        tracker = ClaimTracker()
+        tracker.capture_backlog([campaign])
+        for drop in drops:
+            assert drop is not None
+            assert tracker.should_announce(drop) is False
+            assert await drop.claim(notify_user=tracker.should_announce(drop)) is True
+            tracker.mark_handled(drop)
 
         assert twitch.prints == []
         assert twitch.gui.tray.notifications == []
         assert twitch.gui.claim_sounds == 0
+
+    asyncio.run(scenario())
+
+
+def test_drop_becoming_claimable_after_startup_is_announced_once() -> None:
+    async def scenario() -> None:
+        twitch = FakeTwitch()
+        tracker = ClaimTracker()
+        tracker.capture_backlog([])  # nothing claimable at startup
+
+        campaign = make_campaign(twitch)
+        drop = campaign.get_drop("drop-0")
+        assert drop is not None
+        drop.claim_id = "user#campaign-1#drop-0"
+
+        assert tracker.should_announce(drop) is True
+        assert await drop.claim(notify_user=tracker.should_announce(drop)) is True
+        tracker.mark_handled(drop)
+        assert len(twitch.prints) == 1
+        assert len(twitch.gui.tray.notifications) == 1
+        assert twitch.gui.claim_sounds == 1
+
+        # A stale inventory reloads the drop as claimable again with a fresh object.
+        reloaded = make_campaign(twitch)
+        reloaded_drop = reloaded.get_drop("drop-0")
+        assert reloaded_drop is not None
+        reloaded_drop.claim_id = "user#campaign-1#drop-0"
+        assert tracker.should_announce(reloaded_drop) is False
+        assert await reloaded_drop.claim(notify_user=tracker.should_announce(reloaded_drop)) is True
+        assert len(twitch.prints) == 1
+        assert len(twitch.gui.tray.notifications) == 1
+        assert twitch.gui.claim_sounds == 1
 
     asyncio.run(scenario())
 
