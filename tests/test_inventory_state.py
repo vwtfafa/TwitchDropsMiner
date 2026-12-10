@@ -229,6 +229,39 @@ def test_drop_status_claimed_beats_ready_to_claim() -> None:
     assert drop.status is DropStatus.CLAIMED
 
 
+def test_claimed_benefit_overrides_stale_unclaimed_self_edge() -> None:
+    data = campaign_data()
+    data["timeBasedDrops"][0]["self"] = {
+        "dropInstanceID": "user#campaign-1#drop-0",
+        "isClaimed": False,
+        "currentMinutesWatched": 60,
+    }
+    claimed_at = datetime.now(timezone.utc)
+    campaign = DropsCampaign(FakeTwitch(), data, {"benefit-0": claimed_at})
+    drop = campaign.get_drop("drop-0")
+
+    assert drop is not None
+    assert drop.is_claimed is True
+    assert drop.status is DropStatus.CLAIMED
+    assert campaign.finished is True
+    assert campaign.can_earn() is False
+
+
+def test_claimed_benefit_outside_drop_window_does_not_override_self_edge() -> None:
+    data = campaign_data()
+    data["timeBasedDrops"][0]["self"] = {
+        "dropInstanceID": "user#campaign-1#drop-0",
+        "isClaimed": False,
+        "currentMinutesWatched": 60,
+    }
+    claimed_at = datetime.now(timezone.utc) - timedelta(days=2)
+    campaign = DropsCampaign(FakeTwitch(), data, {"benefit-0": claimed_at})
+    drop = campaign.get_drop("drop-0")
+
+    assert drop is not None
+    assert drop.is_claimed is False
+
+
 def test_drop_status_locked_until_precondition_is_claimed() -> None:
     data = campaign_data(drops=2)
     data["timeBasedDrops"][1]["preconditionDrops"] = [{"id": "drop-0"}]

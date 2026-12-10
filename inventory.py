@@ -131,11 +131,10 @@ class BaseDrop:
         if "self" in data:
             self.claim_id = data["self"]["dropInstanceID"]
             self.is_claimed = data["self"]["isClaimed"]
-        elif (
+        if not self.is_claimed and (
             # If there's no self edge available, we can use claimed_benefits to determine
-            # (with pretty good certainty) if this drop has been claimed or not.
-            # To do this, we check if the benefitEdges appear in claimed_benefits, and then
-            # deref their "lastAwardedAt" timestamps into a list to check against.
+            # if this drop has been claimed. This also repairs stale self edges after a
+            # claim, using the awarded timestamp to distinguish recurring campaigns.
             # If the benefits were claimed while the drop was active,
             # the drop has been claimed too.
             (
